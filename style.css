@@ -75,3 +75,8 @@ h1{font-size:26px;margin:4px 0 2px}
 .dlg p{color:var(--dim);margin:0 0 16px}
 .dlg .btn{display:block;width:100%;margin-top:8px;padding:14px}
 .dlg .link{background:none;color:var(--dim);font-weight:500}
+.dlg{position:relative}
+.dlg .x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;background:var(--card2);color:var(--dim);font-size:16px}
+.dlg .chk{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 6px;font-weight:600;cursor:pointer}
+.dlg .chk input{width:22px;height:22px;accent-color:var(--good)}
+#reopen{display:block;margin:8px auto 0}#reopen[hidden]{display:none}

@@ -106,6 +106,7 @@
       ${rel ? `<div class="share">🔀 Starts the same as: ${rel}</div>` : ''}
       <div class="boardwrap"><div class="board" id="board"></div></div>
       <div class="status" id="status"></div>
+      <button class="btn" id="reopen" hidden>☰ Show options</button>
       <div class="hist" id="hist"></div>
       <div class="bar"><label class="sw"><input type="checkbox" id="ghost" ${S.ghost ? 'checked' : ''}><span class="t"></span>Show next move</label>
         <button class="btn" id="restart">↺ Restart</button></div>
@@ -160,14 +161,19 @@
     st.textContent = T.msg || statusText();
     st.className = 'status ' + (T.msgCls || '');
     document.getElementById('hist').textContent = histText();
+    const ro = document.getElementById('reopen');
+    ro.hidden = !T.reopen;
+    ro.onclick = () => T.reopen && T.reopen();
     const total = T.op.line.length;
     document.getElementById('prog').innerHTML = T.op.line.map((_, i) => `<i class="${i < T.idx ? 'on' : ''}"></i>`).join('');
 
   }
 
   function statusText() {
+    if (T.over) return T.over + ' Tap Restart to play again.';
     if (T.busy) return 'Opponent is thinking…';
     if (T.mode === 'book') return `Your move (${T.user === 'w' ? 'White' : 'Black'}) · move ${Math.min(moveNo(T.idx + 1), moveNo(T.op.line.length))} of ${moveNo(T.op.line.length)}`;
+    if (T.target === Infinity) return 'Free play · finish the game your way';
     const left = T.target - T.freeMoves;
     return `Free play · ${left} more move${left === 1 ? '' : 's'} to go`;
   }
@@ -193,6 +199,7 @@
 
   function tap(i) {
     if (!T || T.busy || $modal.hidden === false || T.pos.turn !== T.user) return;
+    if (T.mode === 'book' && T.idx >= T.op.line.length) return;
     const mine = C.legal(T.pos);
     if (T.sel != null) {
       const cands = mine.filter((m) => m.from === T.sel && m.to === i);
@@ -267,31 +274,45 @@
     T.busy = false; drawBoard();
     const msg = clean ? 'Perfect run, no mistakes and no hints! ⭐'
       : T.mistakes ? `Finished with ${T.mistakes} mistake${T.mistakes > 1 ? 's' : ''}. Try again for a clean run.` : 'Finished using hints. Try once more with the switch off for a star.';
-    showModal(`🎉 ${T.op.emoji} ${esc(T.op.name)}`, `${msg}<br><br>You’ve set up the opening. Want to start over, or play on for ${BOOK_PLUS} more moves?`, true);
+    showModal(`🎉 ${T.op.emoji} ${esc(T.op.name)}`, `${msg}<br><br>You’ve set up the opening. Want to start over, or play on for ${BOOK_PLUS} more moves?`, true, true);
   }
 
   function endModal(over) {
-    if (over) return showModal('Game over', over, false);
+    if (over) {
+      T.over = over; drawBoard();
+      if (T.uninterrupted) return;
+      T.reopen = () => endModal(over);
+      return showModal('Game over', over, false);
+    }
+    T.reopen = () => endModal(null);
     showModal(`${BOOK_PLUS} moves played`, `Nice work. Start over from the opening, or keep going for ${BOOK_PLUS} more?`, true);
   }
 
-  function showModal(title, body, canContinue) {
+  function showModal(title, body, canContinue, withCheck) {
     $modal.hidden = false;
-    $modal.innerHTML = `<div class="dlg"><h3>${title}</h3><p>${body}</p>
+    $modal.innerHTML = `<div class="dlg"><button class="x" id="m-x" aria-label="Close">✕</button><h3>${title}</h3><p>${body}</p>
+      ${canContinue && withCheck ? '<label class="chk"><input type="checkbox" id="m-unint"> Complete the game uninterrupted</label>' : ''}
       ${canContinue ? `<button class="btn pri" id="m-cont">➡ Continue ${BOOK_PLUS} more moves</button>` : ''}
       <button class="btn ${canContinue ? '' : 'pri'}" id="m-restart">↺ Start over</button>
+      <button class="btn" id="m-view">👁 View the board</button>
       <button class="btn link" id="m-home">Back to all openings</button></div>`;
     const op = T.op;
+    const dismiss = () => { closeModal(); if (T) { if (T.mode === 'free' && canContinue) T.target = T.freeMoves + BOOK_PLUS; if (!T.reopen) T.reopen = () => showModal(title, body, canContinue, withCheck); drawBoard(); } };
     document.getElementById('m-restart').onclick = () => start(op);
     document.getElementById('m-home').onclick = home;
+    document.getElementById('m-x').onclick = dismiss;
+    document.getElementById('m-view').onclick = dismiss;
+    $modal.onclick = (e) => { if (e.target === $modal) dismiss(); };
     const c = document.getElementById('m-cont');
     if (c) c.onclick = () => {
-      closeModal();
-      T.mode = 'free'; T.target = T.freeMoves + BOOK_PLUS;
+      const un = !!(document.getElementById('m-unint') || {}).checked;
+      closeModal(); T.reopen = null;
+      if (un) T.uninterrupted = true;
+      T.mode = 'free'; T.target = un || T.uninterrupted ? Infinity : T.freeMoves + BOOK_PLUS;
       drawBoard(); advance();
     };
   }
-  function closeModal() { $modal.hidden = true; $modal.innerHTML = ''; }
+  function closeModal() { $modal.hidden = true; $modal.innerHTML = ''; $modal.onclick = null; }
 
   home();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
