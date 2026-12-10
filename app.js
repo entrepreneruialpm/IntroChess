@@ -3,7 +3,18 @@
   const C = window.Chess;
   const $app = document.getElementById('app'), $modal = document.getElementById('modal');
   const KEY = 'introchess.v1';
-  const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+
+  /* Original flat-style SVG pieces (drawn for this project). f = filled shape, l = detail line. */
+  const BASE = '<path class="f" d="M27 90 Q27 80 38 79 H62 Q73 80 73 90 Z"/>';
+  const SHAPES = {
+    p: '<circle class="f" cx="50" cy="31" r="12"/><path class="f" d="M41 46 H59 Q63 66 70 79 H30 Q37 66 41 46 Z"/>' + BASE,
+    r: '<path class="f" d="M29 17 H40 V26 H45 V17 H55 V26 H60 V17 H71 V35 L64 42 V68 L71 79 H29 L36 68 V42 L29 35 Z"/><path class="l" d="M36 42 H64 M36 68 H64"/>' + BASE,
+    n: '<path class="f" d="M30 79 C28 58 38 46 49 38 C42 38 37 41 33 45 L24 42 C27 30 38 18 52 15 L57 8 L62 16 C76 22 80 44 74 66 L72 79 Z"/><circle class="e" cx="53" cy="26" r="3"/><path class="l" d="M37 44 L31 40"/>' + BASE,
+    b: '<circle class="f" cx="50" cy="13" r="5"/><path class="f" d="M50 19 C66 30 68 44 58 53 C63 60 64 70 62 79 H38 C36 70 37 60 42 53 C32 44 34 30 50 19 Z"/><path class="l" d="M45 36 L55 46 M50 53 V62"/>' + BASE,
+    q: '<circle class="f" cx="22" cy="28" r="5"/><circle class="f" cx="38" cy="19" r="5"/><circle class="f" cx="50" cy="15" r="5"/><circle class="f" cx="62" cy="19" r="5"/><circle class="f" cx="78" cy="28" r="5"/><path class="f" d="M27 79 L21 33 L37 52 L38 24 L50 48 L62 24 L63 52 L79 33 L73 79 Z"/><path class="l" d="M30 66 H70"/>' + BASE,
+    k: '<path class="f" d="M47 8 H53 V15 H60 V21 H53 V28 H47 V21 H40 V15 H47 Z"/><path class="f" d="M50 30 C70 32 78 50 70 66 L74 79 H26 L30 66 C22 50 30 32 50 30 Z"/><path class="l" d="M32 66 H68"/>' + BASE,
+  };
+  const pieceSVG = (t, w, extra) => `<svg class="pc ${w ? 'w' : 'b'} ${extra || ''}" viewBox="0 0 100 100" aria-hidden="true">${SHAPES[t]}</svg>`;
   const BOOK_PLUS = 5; // moves added each time you press "Continue"
 
   /* ---------- storage ---------- */
@@ -134,10 +145,10 @@
       let inner = '';
       if ((v & 7) === 0) inner += `<span class="coord r">${8 - r}</span>`;
       if (v >> 3 === 7) inner += `<span class="coord f">${'abcdefgh'[f]}</span>`;
-      if (p) { const w = p === p.toUpperCase(); inner += `<span class="pc ${w ? 'w' : 'b'}">${GLYPH[p.toLowerCase()]}︎</span>`; }
+      if (p) { const w = p === p.toUpperCase(); inner += pieceSVG(p.toLowerCase(), w); }
       if (hint && hint.to === i) {
         const hp = hint.promo ? (T.user === 'w' ? hint.promo.toUpperCase() : hint.promo) : hint.piece;
-        inner += `<span class="pc ghost ${T.user === 'w' ? 'w' : 'b'}">${GLYPH[hp.toLowerCase()]}︎</span>`;
+        inner += pieceSVG(hp.toLowerCase(), T.user === 'w', 'ghost');
       }
       html += `<div class="${cls}" data-sq="${i}">${inner}</div>`;
     }
