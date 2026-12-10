@@ -12,6 +12,6 @@ A phone-installable (PWA) trainer for 20 chess openings — 10 as White, 10 as B
 
 **Run locally:** `python3 -m http.server` then open http://localhost:8000. **Tests:** `node test/openings.test.js`.
 
-**Install on a phone:** it must be served over HTTPS. Push to `main` and enable *Settings → Pages → Source: GitHub Actions* (workflow included), open the URL on your phone, then *Share → Add to Home Screen* (iOS Safari) or *⋮ → Install app* (Android Chrome).
+**Install on a phone:** deploy the folder as a static site over HTTPS (e.g. Netlify, no build command, publish directory `.`), open it on your phone, then *Share → Add to Home Screen* (iOS Safari) or *⋮ → Install app* (Android Chrome).
 
 Edit openings in `openings.js` (SAN lines, White's first move first); the test checks every line is legal.
