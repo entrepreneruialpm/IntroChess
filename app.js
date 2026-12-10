@@ -1,0 +1,287 @@
+(function () {
+  const { OPENINGS, CATEGORIES } = window;
+  const C = window.Chess;
+  const $app = document.getElementById('app'), $modal = document.getElementById('modal');
+  const KEY = 'introchess.v1';
+  const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+  const BOOK_PLUS = 5; // moves added each time you press "Continue"
+
+  /* ---------- storage ---------- */
+  let S = { side: 'w', progress: {}, last: null, ghost: false };
+  try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  const prog = (id) => S.progress[id] || { runs: 0, clean: 0 };
+
+  /* ---------- helpers ---------- */
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const byId = (id) => OPENINGS.find((o) => o.id === id);
+  const stars = (id) => { const n = Math.min(3, prog(id).clean); return '<span class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></span>'; };
+  const prefix = (a, b) => { let i = 0; while (i < a.line.length && i < b.line.length && a.line[i] === b.line[i]) i++; return i; };
+  const moveNo = (plies) => Math.ceil(plies / 2);
+
+  /* ---------- "what should I learn next?" ---------- */
+  function suggest(side) {
+    const ops = OPENINGS.filter((o) => o.side === side);
+    const learned = ops.filter((o) => prog(o.id).clean >= 1);
+    const todo = ops.filter((o) => prog(o.id).clean < 1);
+    if (!todo.length) {
+      const op = ops.slice().sort((a, b) => prog(a.id).clean - prog(b.id).clean)[0];
+      return { op, why: 'You’ve learned every opening on this side! Sharpen the one you’ve practised least.' };
+    }
+    if (!learned.length) {
+      const op = todo.slice().sort((a, b) => a.level - b.level || ops.indexOf(a) - ops.indexOf(b))[0];
+      return { op, why: 'A friendly first opening: clear ideas that are easy to remember.' };
+    }
+    const avg = learned.reduce((s, o) => s + o.level, 0) / learned.length;
+    let best = null;
+    for (const op of todo) {
+      let score = -Math.abs(op.level - avg) * 0.6, why = 'A natural next step up from what you already know.';
+      for (const l of learned) {
+        const p = prefix(op, l);
+        if (p >= 6) { score += 4; why = `It starts like your ${l.name} for ${moveNo(p)} moves, then branches off — quick to pick up.`; }
+        else if (op.cat === l.cat) { score += 3; why = `Same family as the ${l.name} you’ve already learned (${catName(op).split(' (')[0]}).`; }
+      }
+      if (S.last && byId(S.last) && byId(S.last).cat === op.cat) score += 1;
+      if (!best || score > best.score) best = { op, why, score };
+    }
+    return best;
+  }
+  const catName = (op) => CATEGORIES[op.side].find((c) => c.id === op.cat).name;
+
+  /* ---------- home screen ---------- */
+  function home() {
+    T = null; closeModal();
+    const sg = suggest(S.side);
+    const cats = CATEGORIES[S.side].map((c) => {
+      const ops = OPENINGS.filter((o) => o.side === S.side && o.cat === c.id);
+      return `<div class="cat"><h2>${c.emoji} ${esc(c.name)}</h2><p>${esc(c.blurb)}</p></div>` +
+        ops.map((o) => `<button class="op" data-op="${o.id}"><span class="em">${o.emoji}</span>
+          <span class="tx"><b>${esc(o.name)}</b><span class="d">${esc(o.short)}</span></span>${stars(o.id)}</button>`).join('');
+    }).join('');
+    const learnedN = OPENINGS.filter((o) => o.side === S.side && prog(o.id).clean >= 1).length;
+    $app.innerHTML = `<h1>♞ IntroChess</h1>
+      <p class="sub">Choose a side · ${learnedN}/10 openings learned</p>
+      <div class="seg"><button data-side="w" class="${S.side === 'w' ? 'on' : ''}">♔ Play White</button>
+      <button data-side="b" class="${S.side === 'b' ? 'on' : ''}">♚ Play Black</button></div>
+      <button class="suggest" data-op="${sg.op.id}"><small>Suggested next</small><b>${sg.op.emoji} ${esc(sg.op.name)}</b><p>${esc(sg.why)}</p></button>
+      ${cats}`;
+    $app.querySelectorAll('[data-side]').forEach((b) => b.onclick = () => { S.side = b.dataset.side; save(); home(); });
+    $app.querySelectorAll('[data-op]').forEach((b) => b.onclick = () => start(byId(b.dataset.op)));
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- trainer ---------- */
+  let T = null;
+  function start(op) {
+    closeModal();
+    T = { op, user: op.side, pos: C.initial(), idx: 0, hist: [], mode: 'book', freeMoves: 0, mistakes: 0,
+          hinted: false, sel: null, last: null, busy: false, msg: '', msgCls: '', bad: null, target: 0, token: Math.random() };
+    renderTrainer();
+    advance();
+  }
+
+  function related(op) {
+    return OPENINGS.filter((o) => o !== op && o.side === op.side)
+      .map((o) => ({ o, p: prefix(op, o) })).filter((x) => x.p >= 4).sort((a, b) => b.p - a.p).slice(0, 2);
+  }
+
+  function renderTrainer() {
+    const op = T.op, flip = T.user === 'b';
+    const total = op.line.length;
+    const rel = related(op).map((x) => `${x.o.emoji} ${esc(x.o.name)} (${moveNo(x.p)} moves)`).join(' · ');
+    $app.innerHTML = `<div class="top"><button class="back" id="back" aria-label="Back">‹</button>
+        <span class="em">${op.emoji}</span><h1>${esc(op.name)}</h1>${stars(op.id)}</div>
+      <div class="best"><b>Best against:</b> ${esc(op.bestVs)}</div>
+      ${rel ? `<div class="share">🔀 Starts the same as: ${rel}</div>` : ''}
+      <div class="boardwrap"><div class="board" id="board"></div></div>
+      <div class="status" id="status"></div>
+      <div class="hist" id="hist"></div>
+      <div class="bar"><label class="sw"><input type="checkbox" id="ghost" ${S.ghost ? 'checked' : ''}><span class="t"></span>Show next move</label>
+        <button class="btn" id="restart">↺ Restart</button></div>
+      <div class="prog" id="prog" style="margin-top:12px"></div>`;
+    document.getElementById('back').onclick = home;
+    document.getElementById('restart').onclick = () => start(op);
+    document.getElementById('ghost').onchange = (e) => { S.ghost = e.target.checked; if (S.ghost) T.hinted = true; save(); drawBoard(); };
+    drawBoard();
+  }
+
+  function nextTarget() {
+    // The move to ghost-preview: the book move, or the engine's suggestion after the book ends.
+    if (!T || T.pos.turn !== T.user) return null;
+    if (T.mode === 'book') return T.idx < T.op.line.length ? C.findSAN(T.pos, T.op.line[T.idx]) : null;
+    if (T.suggestCache && T.suggestCache.key === T.hist.length) return T.suggestCache.m;
+    const m = C.bestMove(T.pos, { depth: 3 });
+    T.suggestCache = { key: T.hist.length, m };
+    return m;
+  }
+
+  function drawBoard() {
+    if (!T) return;
+    const flip = T.user === 'b', pos = T.pos, b = pos.board;
+    const hint = S.ghost && !T.busy && T.pos.turn === T.user ? nextTarget() : null;
+    const legalFrom = T.sel != null ? C.legal(pos).filter((m) => m.from === T.sel) : [];
+    let html = '';
+    for (let v = 0; v < 64; v++) {
+      const r = flip ? 7 - (v >> 3) : v >> 3, f = flip ? 7 - (v & 7) : v & 7, i = r * 8 + f;
+      const p = b[i], light = (r + f) % 2 === 0;
+      let cls = 'sq ' + (light ? 'l' : 'd');
+      if (T.last && (T.last.from === i || T.last.to === i)) cls += ' last';
+      if (hint && hint.from === i) cls += ' src';
+      if (T.sel === i) cls += ' sel';
+      if (T.bad === i) cls += ' bad';
+      const mv = legalFrom.find((m) => m.to === i);
+      if (mv) cls += p || mv.ep ? ' dotcap' : ' dot';
+      let inner = '';
+      if ((v & 7) === 0) inner += `<span class="coord r">${8 - r}</span>`;
+      if (v >> 3 === 7) inner += `<span class="coord f">${'abcdefgh'[f]}</span>`;
+      if (p) { const w = p === p.toUpperCase(); inner += `<span class="pc ${w ? 'w' : 'b'}">${GLYPH[p.toLowerCase()]}︎</span>`; }
+      if (hint && hint.to === i) {
+        const hp = hint.promo ? (T.user === 'w' ? hint.promo.toUpperCase() : hint.promo) : hint.piece;
+        inner += `<span class="pc ghost ${T.user === 'w' ? 'w' : 'b'}">${GLYPH[hp.toLowerCase()]}︎</span>`;
+      }
+      html += `<div class="${cls}" data-sq="${i}">${inner}</div>`;
+    }
+    const el = document.getElementById('board');
+    el.innerHTML = html;
+    el.querySelectorAll('.sq').forEach((s) => s.onclick = () => tap(+s.dataset.sq));
+
+    const st = document.getElementById('status');
+    st.textContent = T.msg || statusText();
+    st.className = 'status ' + (T.msgCls || '');
+    document.getElementById('hist').textContent = histText();
+    const total = T.op.line.length;
+    document.getElementById('prog').innerHTML = T.op.line.map((_, i) => `<i class="${i < T.idx ? 'on' : ''}"></i>`).join('');
+
+  }
+
+  function statusText() {
+    if (T.busy) return 'Opponent is thinking…';
+    if (T.mode === 'book') return `Your move (${T.user === 'w' ? 'White' : 'Black'}) · move ${Math.min(moveNo(T.idx + 1), moveNo(T.op.line.length))} of ${moveNo(T.op.line.length)}`;
+    const left = T.target - T.freeMoves;
+    return `Free play · ${left} more move${left === 1 ? '' : 's'} to go`;
+  }
+
+  function histText() {
+    let s = '';
+    T.hist.forEach((m, i) => { s += (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + m + ' '; });
+    return s.trim();
+  }
+
+  function flash(msg, cls, ms) {
+    T.msg = msg; T.msgCls = cls || '';
+    const tok = T.token;
+    setTimeout(() => { if (T && T.token === tok && T.msg === msg) { T.msg = ''; T.msgCls = ''; drawBoard(); } }, ms || 2200);
+  }
+
+  function apply(m) {
+    T.hist.push(C.sanOf(T.pos, m));
+    T.pos = C.play(T.pos, m);
+    T.last = { from: m.from, to: m.to };
+    T.sel = null; T.bad = null; T.suggestCache = null;
+  }
+
+  function tap(i) {
+    if (!T || T.busy || $modal.hidden === false || T.pos.turn !== T.user) return;
+    const mine = C.legal(T.pos);
+    if (T.sel != null) {
+      const cands = mine.filter((m) => m.from === T.sel && m.to === i);
+      if (cands.length) return attempt(cands.find((m) => m.promo === 'q') || cands[0]);
+    }
+    const p = T.pos.board[i];
+    T.sel = p && C.col(p) === T.user && T.sel !== i ? i : null;
+    drawBoard();
+  }
+
+  function attempt(m) {
+    if (T.mode === 'book') {
+      const exp = C.findSAN(T.pos, T.op.line[T.idx]);
+      if (!exp || exp.from !== m.from || exp.to !== m.to || (exp.promo || '') !== (m.promo || '')) {
+        T.mistakes++; T.sel = null; T.bad = m.to;
+        flash('Not the book move — try again' + (T.mistakes >= 2 && !S.ghost ? ' (tip: turn on “Show next move”)' : ''), 'err', 2600);
+        drawBoard();
+        const el = document.getElementById('board'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+        setTimeout(() => { if (T) { T.bad = null; drawBoard(); } }, 450);
+        return;
+      }
+      apply(m); T.idx++;
+      drawBoard();
+      advance();
+    } else {
+      apply(m); T.freeMoves++;
+      drawBoard();
+      advance();
+    }
+  }
+
+  /* Move the game along: play the opponent's reply when it is their turn, or finish a phase. */
+  function advance() {
+    if (!T) return;
+    const tok = T.token;
+    const over = gameOver();
+    if (over) return endModal(over);
+    if (T.mode === 'book') {
+      if (T.idx >= T.op.line.length) return finishBook();
+      if (T.pos.turn !== T.user) {
+        T.busy = true; drawBoard();
+        setTimeout(() => {
+          if (!T || T.token !== tok) return;
+          const m = C.findSAN(T.pos, T.op.line[T.idx]);
+          apply(m); T.idx++; T.busy = false; drawBoard(); advance();
+        }, 550);
+      } else drawBoard();
+    } else {
+      if (T.pos.turn !== T.user) {
+        T.busy = true; drawBoard();
+        setTimeout(() => {
+          if (!T || T.token !== tok) return;
+          const m = C.bestMove(T.pos, { depth: 3, noise: 12 });
+          apply(m); T.busy = false; drawBoard(); advance();
+        }, 450);
+      } else if (T.freeMoves >= T.target) endModal(null);
+      else drawBoard();
+    }
+  }
+
+  function gameOver() {
+    if (C.legal(T.pos).length) return null;
+    return C.inCheck(T.pos) ? (T.pos.turn === T.user ? 'You were checkmated.' : 'Checkmate — you won! 🏆') : 'Stalemate — it’s a draw.';
+  }
+
+  function finishBook() {
+    const p = S.progress[T.op.id] = prog(T.op.id);
+    p.runs++;
+    const clean = T.mistakes === 0 && !T.hinted;
+    if (clean) p.clean++;
+    S.last = T.op.id; save();
+    T.busy = false; drawBoard();
+    const msg = clean ? 'Perfect run, no mistakes and no hints! ⭐'
+      : T.mistakes ? `Finished with ${T.mistakes} mistake${T.mistakes > 1 ? 's' : ''}. Try again for a clean run.` : 'Finished using hints. Try once more with the switch off for a star.';
+    showModal(`🎉 ${T.op.emoji} ${esc(T.op.name)}`, `${msg}<br><br>You’ve set up the opening. Want to start over, or play on for ${BOOK_PLUS} more moves?`, true);
+  }
+
+  function endModal(over) {
+    if (over) return showModal('Game over', over, false);
+    showModal(`${BOOK_PLUS} moves played`, `Nice work. Start over from the opening, or keep going for ${BOOK_PLUS} more?`, true);
+  }
+
+  function showModal(title, body, canContinue) {
+    $modal.hidden = false;
+    $modal.innerHTML = `<div class="dlg"><h3>${title}</h3><p>${body}</p>
+      ${canContinue ? `<button class="btn pri" id="m-cont">➡ Continue ${BOOK_PLUS} more moves</button>` : ''}
+      <button class="btn ${canContinue ? '' : 'pri'}" id="m-restart">↺ Start over</button>
+      <button class="btn link" id="m-home">Back to all openings</button></div>`;
+    const op = T.op;
+    document.getElementById('m-restart').onclick = () => start(op);
+    document.getElementById('m-home').onclick = home;
+    const c = document.getElementById('m-cont');
+    if (c) c.onclick = () => {
+      closeModal();
+      T.mode = 'free'; T.target = T.freeMoves + BOOK_PLUS;
+      drawBoard(); advance();
+    };
+  }
+  function closeModal() { $modal.hidden = true; $modal.innerHTML = ''; }
+
+  home();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
