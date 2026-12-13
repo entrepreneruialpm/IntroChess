@@ -88,3 +88,9 @@ h1{font-size:26px;margin:4px 0 2px}
 .dlg .sbody p{color:var(--text);margin:0;font-size:14.5px;line-height:1.45}
 .dlg .sbody ul{margin:0;padding-left:20px;font-size:14.5px;line-height:1.45}
 .dlg .sbody li{margin:2px 0}
+.btn.hint{display:block;margin:6px auto 0;background:#3b3566;color:#fff}
+.why{background:var(--card);border-radius:14px;padding:10px 14px;margin:8px 0 0;font-size:14px;-webkit-user-select:text;user-select:text}
+.why .wl{padding:4px 0}.why .wl+.wl{border-top:1px solid #343c52;margin-top:4px;padding-top:8px}
+.why .wh{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
+.why b{font-size:16px}.why p{margin:3px 0 0;line-height:1.4}
+.why .nx b{color:#ffd96a}

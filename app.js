@@ -71,7 +71,7 @@
     }).join('');
     const learnedN = OPENINGS.filter((o) => o.side === S.side && prog(o.id).clean >= 1).length;
     $app.innerHTML = `<h1>♞ IntroChess</h1>
-      <p class="sub">Choose a side · ${learnedN}/10 openings learned</p>
+      <p class="sub">Choose a side · ${learnedN}/10 openings learned · v5</p>
       <div class="seg"><button data-side="w" class="${S.side === 'w' ? 'on' : ''}">♔ Play White</button>
       <button data-side="b" class="${S.side === 'b' ? 'on' : ''}">♚ Play Black</button></div>
       <button class="suggest" data-op="${sg.op.id}"><small>Suggested next</small><b>${sg.op.emoji} ${esc(sg.op.name)}</b><p>${esc(sg.why)}</p></button>
@@ -106,6 +106,8 @@
       ${rel ? `<div class="share">🔀 Starts the same as: ${rel}</div>` : ''}
       <div class="boardwrap"><div class="board" id="board"></div></div>
       <div class="status" id="status"></div>
+      <button class="btn hint" id="hint">💡 Hint — why this move?</button>
+      <div class="why" id="why" hidden></div>
       <button class="btn" id="reopen" hidden>☰ Show options</button>
       <div class="hist" id="hist"></div>
       <div class="bar"><label class="sw"><input type="checkbox" id="ghost" ${S.ghost ? 'checked' : ''}><span class="t"></span>Show next move</label>
@@ -114,6 +116,7 @@
       <button class="btn strat" id="strat">📖 Background &amp; Strategy</button>`;
     document.getElementById('back').onclick = home;
     document.getElementById('restart').onclick = () => start(op);
+    document.getElementById('hint').onclick = () => { T.whyOpen = !T.whyOpen; if (T.whyOpen && T.mode === 'book' && T.pos.turn === T.user && T.idx < T.op.line.length) T.hinted = true; drawBoard(); };
     document.getElementById('strat').onclick = () => showStrategy(op);
     document.getElementById('ghost').onchange = (e) => { S.ghost = e.target.checked; if (S.ghost) T.hinted = true; save(); drawBoard(); };
     drawBoard();
@@ -163,12 +166,36 @@
     st.textContent = T.msg || statusText();
     st.className = 'status ' + (T.msgCls || '');
     document.getElementById('hist').textContent = histText();
+    renderWhy();
     const ro = document.getElementById('reopen');
     ro.hidden = !T.reopen;
     ro.onclick = () => T.reopen && T.reopen();
     const total = T.op.line.length;
     document.getElementById('prog').innerHTML = T.op.line.map((_, i) => `<i class="${i < T.idx ? 'on' : ''}"></i>`).join('');
 
+  }
+
+  const plyLabel = (i, san) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : `${(i - 1) / 2 + 1}… ${san}`);
+  function renderWhy() {
+    const box = document.getElementById('why'), btn = document.getElementById('hint');
+    btn.textContent = T.whyOpen ? '💡 Hide hint' : '💡 Hint — why this move?';
+    box.hidden = !T.whyOpen;
+    if (!T.whyOpen) return;
+    const W = (window.MOVE_WHY || {})[T.op.id] || [], line = T.op.line;
+    let html = '';
+    if (T.mode === 'book') {
+      const last = T.idx - 1, next = T.idx;
+      if (last >= 0) html += `<div class="wl"><span class="wh">${last % 2 === (T.user === 'w' ? 0 : 1) ? 'You played' : 'Opponent played'}</span> <b>${esc(plyLabel(last, line[last]))}</b><p>${esc(W[last] || '')}</p></div>`;
+      if (next < line.length) {
+        const mine = T.pos.turn === T.user;
+        html += `<div class="wl nx"><span class="wh">${mine ? 'Your next move' : 'Opponent’s next move'}</span> <b>${esc(plyLabel(next, line[next]))}</b><p>${esc(W[next] || '')}</p></div>`;
+      } else html += '<div class="wl"><p>That completes the opening — every move above had a purpose.</p></div>';
+    } else {
+      const m = T.pos.turn === T.user ? nextTarget() : null;
+      html += `<div class="wl"><p>You’re out of the book. Keep developing your pieces, control the centre, castle, and don’t leave pieces undefended.</p></div>`;
+      if (m) html += `<div class="wl nx"><span class="wh">Computer’s suggestion</span> <b>${esc(C.sanOf(T.pos, m))}</b></div>`;
+    }
+    box.innerHTML = html;
   }
 
   function statusText() {
@@ -338,5 +365,9 @@
   function closeModal() { $modal.hidden = true; $modal.innerHTML = ''; $modal.onclick = null; }
 
   home();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const had = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  }
 })();
