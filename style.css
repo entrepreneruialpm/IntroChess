@@ -80,3 +80,11 @@ h1{font-size:26px;margin:4px 0 2px}
 .dlg .chk{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 6px;font-weight:600;cursor:pointer}
 .dlg .chk input{width:22px;height:22px;accent-color:var(--good)}
 #reopen{display:block;margin:8px auto 0}#reopen[hidden]{display:none}
+.btn.strat{display:block;width:100%;margin-top:12px;padding:14px;background:var(--card)}
+.dlg.tall{text-align:left;max-height:86dvh;display:flex;flex-direction:column}
+.dlg.tall h3{text-align:center;padding:0 30px}
+.dlg .sbody{overflow-y:auto;-webkit-overflow-scrolling:touch;margin:6px 0 4px;padding-right:2px;-webkit-user-select:text;user-select:text}
+.dlg .sbody h4{margin:14px 0 4px;font-size:15px}
+.dlg .sbody p{color:var(--text);margin:0;font-size:14.5px;line-height:1.45}
+.dlg .sbody ul{margin:0;padding-left:20px;font-size:14.5px;line-height:1.45}
+.dlg .sbody li{margin:2px 0}

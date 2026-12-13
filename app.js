@@ -110,9 +110,11 @@
       <div class="hist" id="hist"></div>
       <div class="bar"><label class="sw"><input type="checkbox" id="ghost" ${S.ghost ? 'checked' : ''}><span class="t"></span>Show next move</label>
         <button class="btn" id="restart">↺ Restart</button></div>
-      <div class="prog" id="prog" style="margin-top:12px"></div>`;
+      <div class="prog" id="prog" style="margin-top:12px"></div>
+      <button class="btn strat" id="strat">📖 Background &amp; Strategy</button>`;
     document.getElementById('back').onclick = home;
     document.getElementById('restart').onclick = () => start(op);
+    document.getElementById('strat').onclick = () => showStrategy(op);
     document.getElementById('ghost').onchange = (e) => { S.ghost = e.target.checked; if (S.ghost) T.hinted = true; save(); drawBoard(); };
     drawBoard();
   }
@@ -311,6 +313,27 @@
       T.mode = 'free'; T.target = un || T.uninterrupted ? Infinity : T.freeMoves + BOOK_PLUS;
       drawBoard(); advance();
     };
+  }
+  function showStrategy(op) {
+    const st = (window.STRATEGY || {})[op.id];
+    if (!st) return;
+    const list = (a) => '<ul>' + a.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>';
+    $modal.hidden = false;
+    $modal.innerHTML = `<div class="dlg tall"><button class="x" id="m-x" aria-label="Close">✕</button>
+      <h3>${op.emoji} ${esc(op.name)}</h3>
+      <div class="sbody">
+        <h4>📜 Background</h4><p>${esc(st.bg)}</p>
+        <h4>🎯 Why people play it</h4><p>${esc(st.why)}</p>
+        <h4>✅ Benefits</h4>${list(st.benefits)}
+        <h4>🏁 Target outcomes</h4>${list(st.goals)}
+        <h4>⚠️ Watch out for</h4><p>${esc(st.watch)}</p>
+        <h4>🧭 Best against</h4><p>${esc(op.bestVs)}</p>
+      </div>
+      <button class="btn pri" id="m-close">Got it — back to the board</button></div>`;
+    const close = () => closeModal();
+    document.getElementById('m-x').onclick = close;
+    document.getElementById('m-close').onclick = close;
+    $modal.onclick = (e) => { if (e.target === $modal) close(); };
   }
   function closeModal() { $modal.hidden = true; $modal.innerHTML = ''; $modal.onclick = null; }
 
