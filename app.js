@@ -71,7 +71,7 @@
     }).join('');
     const learnedN = OPENINGS.filter((o) => o.side === S.side && prog(o.id).clean >= 1).length;
     $app.innerHTML = `<h1>♞ IntroChess</h1>
-      <p class="sub">Choose a side · ${learnedN}/10 openings learned · v5</p>
+      <p class="sub">Choose a side · ${learnedN}/10 openings learned · v6</p>
       <div class="seg"><button data-side="w" class="${S.side === 'w' ? 'on' : ''}">♔ Play White</button>
       <button data-side="b" class="${S.side === 'b' ? 'on' : ''}">♚ Play Black</button></div>
       <button class="suggest" data-op="${sg.op.id}"><small>Suggested next</small><b>${sg.op.emoji} ${esc(sg.op.name)}</b><p>${esc(sg.why)}</p></button>
@@ -112,14 +112,32 @@
       <div class="hist" id="hist"></div>
       <div class="bar"><label class="sw"><input type="checkbox" id="ghost" ${S.ghost ? 'checked' : ''}><span class="t"></span>Show next move</label>
         <button class="btn" id="restart">↺ Restart</button></div>
+      <label class="bar free"><span class="fl"><b>Free play</b><small>Turn training off and play on from here</small></span><input type="checkbox" id="free"></label>
       <div class="prog" id="prog" style="margin-top:12px"></div>
       <button class="btn strat" id="strat">📖 Background &amp; Strategy</button>`;
     document.getElementById('back').onclick = home;
     document.getElementById('restart').onclick = () => start(op);
+    document.getElementById('free').onchange = (e) => setFree(e.target.checked);
     document.getElementById('hint').onclick = () => { T.whyOpen = !T.whyOpen; if (T.whyOpen && T.mode === 'book' && T.pos.turn === T.user && T.idx < T.op.line.length) T.hinted = true; drawBoard(); };
     document.getElementById('strat').onclick = () => showStrategy(op);
     document.getElementById('ghost').onchange = (e) => { S.ghost = e.target.checked; if (S.ghost) T.hinted = true; save(); drawBoard(); };
     drawBoard();
+  }
+
+  const strip = (s) => s.replace(/[+#]/g, '');
+  function setFree(on) {
+    if (!T) return;
+    if (on) {
+      closeModal(); T.reopen = null; T.msg = '';
+      T.mode = 'free'; T.uninterrupted = true; T.target = Infinity;
+      drawBoard(); advance();
+      return;
+    }
+    // Turning training back on only works while the game is still exactly on the book line.
+    const onBook = !T.bookDone && T.hist.length < T.op.line.length && T.hist.every((s, i) => strip(s) === strip(T.op.line[i]));
+    if (!onBook) { flash('You’re off the book now — tap Restart to train this opening again.', 'err', 3000); return drawBoard(); }
+    T.mode = 'book'; T.idx = T.hist.length; T.uninterrupted = false; T.target = 0; T.suggestCache = null;
+    drawBoard(); advance();
   }
 
   function nextTarget() {
@@ -167,6 +185,7 @@
     st.className = 'status ' + (T.msgCls || '');
     document.getElementById('hist').textContent = histText();
     renderWhy();
+    document.getElementById('free').checked = T.mode === 'free';
     const ro = document.getElementById('reopen');
     ro.hidden = !T.reopen;
     ro.onclick = () => T.reopen && T.reopen();
@@ -272,6 +291,7 @@
         T.busy = true; drawBoard();
         setTimeout(() => {
           if (!T || T.token !== tok) return;
+          if (T.mode !== 'book') { T.busy = false; return advance(); }
           const m = C.findSAN(T.pos, T.op.line[T.idx]);
           apply(m); T.idx++; T.busy = false; drawBoard(); advance();
         }, 550);
@@ -295,6 +315,7 @@
   }
 
   function finishBook() {
+    T.bookDone = true;
     const p = S.progress[T.op.id] = prog(T.op.id);
     p.runs++;
     const clean = T.mistakes === 0 && !T.hinted;

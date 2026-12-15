@@ -94,3 +94,5 @@ h1{font-size:26px;margin:4px 0 2px}
 .why .wh{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
 .why b{font-size:16px}.why p{margin:3px 0 0;line-height:1.4}
 .why .nx b{color:#ffd96a}
+.bar.free{cursor:pointer}.bar.free .fl{display:flex;flex-direction:column}.bar.free small{color:var(--dim);font-size:12px}
+.bar.free input{width:26px;height:26px;accent-color:var(--good);flex:none}
